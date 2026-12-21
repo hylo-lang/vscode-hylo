@@ -12,6 +12,7 @@ import {
   TransportKind
 } from 'vscode-languageclient/node';
 import { ImplicitContextViewProvider } from './implicit-context-view-provider';
+import { DefUseController } from './ir/def-use-controller';
 import { createHyloDebugAdapterDescriptorFactory } from './debug/hyloDebug';
 import {
   getInstalledVersion,
@@ -164,6 +165,9 @@ export async function activate(context: vscode.ExtensionContext) {
   output.appendLine(
     `Activating Hylo extension in directory ${context.extensionPath}`
   );
+
+  // IR inspection needs no language server, so it works even if the server fails to start.
+  context.subscriptions.push(new DefUseController());
 
   const astExplorerViewProvider = new ImplicitContextViewProvider(
     context.extensionUri
