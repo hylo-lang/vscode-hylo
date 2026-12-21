@@ -213,6 +213,19 @@
       {
         "command": "hylo.updateLanguageServer",
         "title": "Hylo: Update Language Server"
+      },
+      {
+        "command": "hylo.ir.showDefUseGraph",
+        "title": "Hylo: Show Def-Use Graph",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "hylo.ir.showDefUseChain",
+        "title": "Hylo: Show Def-Use Chain at Cursor"
+      },
+      {
+        "command": "hylo.ir.clearDefUseChain",
+        "title": "Hylo: Clear Def-Use Chain"
       }
     ],
     "menus": {
@@ -246,8 +259,36 @@
           "command": "hylo.startDebugging",
           "group": "navigation@2"
         }
+      ],
+      "editor/title": [
+        {
+          "when": "resourceLangId =~ /^(hylo|llvm)-ir-/",
+          "command": "hylo.ir.showDefUseGraph",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "hylo.ir.showDefUseGraph",
+          "when": "editorLangId =~ /^(hylo|llvm)-ir-/"
+        },
+        {
+          "command": "hylo.ir.showDefUseChain",
+          "when": "editorLangId =~ /^(hylo|llvm)-ir-/"
+        },
+        {
+          "command": "hylo.ir.clearDefUseChain",
+          "when": "hylo.ir.defUseChainShown"
+        }
       ]
     },
+    "keybindings": [
+      {
+        "command": "hylo.ir.clearDefUseChain",
+        "key": "escape",
+        "when": "editorTextFocus && hylo.ir.defUseChainShown && !editorHasMultipleSelections && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !inSnippetMode && !referenceSearchVisible && !renameInputVisible && !editorHoverVisible"
+      }
+    ],
     "debuggers": [
       {
         "type": "hylo",
