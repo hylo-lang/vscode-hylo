@@ -1,14 +1,19 @@
 import * as vscode from 'vscode';
-import { Dialect, IRModule, IRValue, Slice, definitionText, hyloIR, llvmIR } from './ir-model';
-import { SliceDecorations } from './slice-decorations';
+import {
+  IRModule,
+  Slice,
+  type Dialect,
+  type IRValue
+} from '@hylo-lang/ir-core';
+import { SliceDecorations, range, type PickedSlice } from './slice-decorations';
 import { DefUseGraphPanel } from './def-use-graph-panel';
 
 /** The dialect of each IR language, by language identifier. */
 const dialects = new Map<string, Dialect>([
-  ['hylo-ir-expected', hyloIR],
-  ['hylo-ir-observed', hyloIR],
-  ['llvm-ir-expected', llvmIR],
-  ['llvm-ir-observed', llvmIR]
+  ['hylo-ir-expected', 'hylo'],
+  ['hylo-ir-observed', 'hylo'],
+  ['llvm-ir-expected', 'llvm'],
+  ['llvm-ir-observed', 'llvm']
 ]);
 
 /** The context key that is `true` iff the active editor shows a slice. */
@@ -16,14 +21,17 @@ const sliceShownKey = 'hylo.ir.defUseChainShown';
 
 /**
  * The def-use inspection of IR editors: the slice of a value picked by double-clicking it, which
- * stays while the cursor moves until Escape clears it, and the navigation providers of IR values.
+ * stays while the cursor moves until Escape clears it, and the providers of navigation and renaming of IR values.
  */
 export class DefUseController implements vscode.Disposable {
   /** The parsed documents, by URI, with the version parsed. */
-  private readonly modules = new Map<string, { version: number; module: IRModule }>();
+  private readonly modules = new Map<
+    string,
+    { version: number; module: IRModule }
+  >();
 
   /** The slice shown in each document, by URI. */
-  private readonly slices = new Map<string, Slice>();
+  private readonly slices = new Map<string, PickedSlice>();
 
   /** The decorations showing slices. */
   private readonly decorations = new SliceDecorations();
@@ -47,50 +55,115 @@ export class DefUseController implements vscode.Disposable {
       vscode.window.onDidChangeVisibleTextEditors(() => this.redraw()),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateContext()),
       vscode.workspace.onDidChangeTextDocument((e) => {
-        if (this.slices.delete(e.document.uri.toString())) {
-          this.redraw();
-          this.updateContext();
+        // The event is also sent when only the dirty state changes, as on save.
+        if (
+          e.contentChanges.length > 0 &&
+          this.slices.has(e.document.uri.toString())
+        ) {
+          this.show(e.document, undefined);
         }
+      }),
+      vscode.workspace.onDidCloseTextDocument((doc) => {
+        this.modules.delete(doc.uri.toString());
+        this.slices.delete(doc.uri.toString());
+        this.graph?.clear(doc);
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('editor')) {
           this.redraw();
         }
       }),
-      vscode.commands.registerCommand('hylo.ir.showDefUseGraph', () => this.showGraph()),
-      vscode.commands.registerTextEditorCommand('hylo.ir.showDefUseChain', (e) => {
-        const p = e.selection.active;
-        const o = this.module(e.document)?.occurrence(p.line, p.character);
-        if (o !== undefined) {
-          this.show(e, new Slice(o.value, o));
+      vscode.commands.registerCommand('hylo.ir.showDefUseGraph', () =>
+        this.showGraph()
+      ),
+      vscode.commands.registerTextEditorCommand(
+        'hylo.ir.showDefUseChain',
+        (e) => {
+          const p = e.selection.active;
+          const o = this.module(e.document)?.occurrence(p.line, p.character);
+          if (o !== undefined) {
+            this.show(e.document, { slice: new Slice(o.value), selection: o });
+          }
         }
-      }),
-      vscode.commands.registerTextEditorCommand('hylo.ir.clearDefUseChain', (e) => {
-        this.show(e, undefined);
-        // Escape also cancels the selection, which the binding of this command shadows.
-        e.selection = new vscode.Selection(e.selection.active, e.selection.active);
-      }),
+      ),
+      vscode.commands.registerTextEditorCommand(
+        'hylo.ir.clearDefUseChain',
+        (e) => {
+          this.show(e.document, undefined);
+          // Escape also cancels the selection, which the binding of this command shadows.
+          e.selection = new vscode.Selection(
+            e.selection.active,
+            e.selection.active
+          );
+        }
+      ),
       vscode.languages.registerDefinitionProvider(selector, {
         provideDefinition: (doc, pos) => {
           const def = this.valueAt(doc, pos)?.definition;
-          return def ? new vscode.Location(doc.uri, toRange(def.span)) : undefined;
+          return def ? new vscode.Location(doc.uri, range(def)) : undefined;
         }
       }),
       vscode.languages.registerReferenceProvider(selector, {
         provideReferences: (doc, pos, context) => {
           const v = this.valueAt(doc, pos);
-          const all = v?.definition && context.includeDeclaration ? [v.definition, ...v.uses] : (v?.uses ?? []);
-          return all.map((o) => new vscode.Location(doc.uri, toRange(o.span)));
+          const all = context.includeDeclaration ? v?.occurrences : v?.uses;
+          return all?.map((o) => new vscode.Location(doc.uri, range(o)));
+        }
+      }),
+      vscode.languages.registerDocumentHighlightProvider(selector, {
+        provideDocumentHighlights: (doc, pos) => {
+          const v = this.valueAt(doc, pos);
+          const { Read, Write } = vscode.DocumentHighlightKind;
+          return v?.occurrences.map(
+            (o) =>
+              new vscode.DocumentHighlight(
+                range(o),
+                v.uses.includes(o) ? Read : Write
+              )
+          );
+        }
+      }),
+      vscode.languages.registerRenameProvider(selector, {
+        prepareRename: (doc, pos) => {
+          const o = this.module(doc)?.occurrence(pos.line, pos.character);
+          if (o === undefined) {
+            throw new Error('There is no IR value to rename here.');
+          }
+          return range(o);
+        },
+        provideRenameEdits: (doc, pos, name) => {
+          const module = this.module(doc);
+          const v = this.valueAt(doc, pos);
+          if (module === undefined || v === undefined) {
+            return undefined;
+          }
+          const edits = module.rename(v, name);
+          if (edits === undefined) {
+            throw new Error(`'${v.name}' cannot be renamed to '${name}'.`);
+          }
+          const result = new vscode.WorkspaceEdit();
+          for (const e of edits) {
+            result.replace(doc.uri, range(e), e.text);
+          }
+          return result;
         }
       }),
       vscode.languages.registerHoverProvider(selector, {
         provideHover: (doc, pos) => {
+          const module = this.module(doc);
           const v = this.valueAt(doc, pos);
-          if (v === undefined) {
+          if (module === undefined || v === undefined) {
             return undefined;
           }
-          const md = new vscode.MarkdownString().appendCodeblock(definitionText(v), doc.languageId);
-          return new vscode.Hover(md.appendMarkdown(`${v.uses.length} use${v.uses.length === 1 ? '' : 's'}`));
+          const md = new vscode.MarkdownString().appendCodeblock(
+            module.definitionText(v),
+            doc.languageId
+          );
+          return new vscode.Hover(
+            md.appendMarkdown(
+              `${v.uses.length} use${v.uses.length === 1 ? '' : 's'}`
+            )
+          );
         }
       })
     ];
@@ -114,7 +187,10 @@ export class DefUseController implements vscode.Disposable {
   }
 
   /** Returns the value named at `pos` in `doc`, if any. */
-  private valueAt(doc: vscode.TextDocument, pos: vscode.Position): IRValue | undefined {
+  private valueAt(
+    doc: vscode.TextDocument,
+    pos: vscode.Position
+  ): IRValue | undefined {
     return this.module(doc)?.occurrence(pos.line, pos.character)?.value;
   }
 
@@ -127,23 +203,39 @@ export class DefUseController implements vscode.Disposable {
     if (s.isEmpty || editor.selections.length > 1) {
       return;
     }
-    const o = this.module(editor.document)?.occurrence(s.start.line, s.start.character);
-    if (o !== undefined && s.end.line === o.span.line && s.end.character <= o.span.end) {
-      this.show(editor, new Slice(o.value, o));
+    const o = this.module(editor.document)?.occurrence(
+      s.start.line,
+      s.start.character
+    );
+    if (o !== undefined && s.end.line === o.line && s.end.character <= o.end) {
+      this.show(editor.document, { slice: new Slice(o.value), selection: o });
     }
   }
 
-  /** Shows `slice` in `editor` and the graph panel, or clears the slice if it is undefined. */
-  private show(editor: vscode.TextEditor, slice: Slice | undefined) {
-    const key = editor.document.uri.toString();
-    if (slice === undefined) {
-      this.slices.delete(key);
+  /** Returns the slice shown in the document at `uri`, if any. */
+  slice(uri: vscode.Uri): PickedSlice | undefined {
+    return this.slices.get(uri.toString());
+  }
+
+  /** Shows `picked` in the editors of `doc` and the graph panel, or clears both if undefined. */
+  private show(doc: vscode.TextDocument, picked: PickedSlice | undefined) {
+    if (picked === undefined) {
+      this.slices.delete(doc.uri.toString());
+      this.graph?.clear(doc);
     } else {
-      this.slices.set(key, slice);
-      this.graph?.show(editor.document, slice);
+      this.slices.set(doc.uri.toString(), picked);
+      this.draw(doc, picked);
     }
-    this.decorations.show(editor, slice);
+    this.redraw(doc);
     this.updateContext();
+  }
+
+  /** Draws `picked`, a slice of `doc`, in the graph panel, if it is open. */
+  private draw(doc: vscode.TextDocument, picked: PickedSlice) {
+    const module = this.module(doc);
+    if (module !== undefined) {
+      this.graph?.show(doc, module, picked.slice);
+    }
   }
 
   /** Sets the context key telling whether the active editor shows a slice. */
@@ -153,10 +245,13 @@ export class DefUseController implements vscode.Disposable {
     vscode.commands.executeCommand('setContext', sliceShownKey, shown);
   }
 
-  /** Redraws every visible IR editor. */
-  private redraw() {
+  /** Redraws the visible IR editors, only those of `doc` if given. */
+  private redraw(doc?: vscode.TextDocument) {
     for (const e of vscode.window.visibleTextEditors) {
-      if (dialects.has(e.document.languageId)) {
+      if (
+        dialects.has(e.document.languageId) &&
+        (doc === undefined || e.document === doc)
+      ) {
         this.decorations.show(e, this.slices.get(e.document.uri.toString()));
       }
     }
@@ -172,9 +267,9 @@ export class DefUseController implements vscode.Disposable {
       this.graph.reveal();
     }
     const doc = vscode.window.activeTextEditor?.document;
-    const slice = doc ? this.slices.get(doc.uri.toString()) : undefined;
-    if (doc !== undefined && slice !== undefined) {
-      this.graph.show(doc, slice);
+    const picked = doc ? this.slice(doc.uri) : undefined;
+    if (doc !== undefined && picked !== undefined) {
+      this.draw(doc, picked);
     }
   }
 
@@ -187,9 +282,4 @@ export class DefUseController implements vscode.Disposable {
       s.dispose();
     }
   }
-}
-
-/** Returns the editor range of `s`. */
-function toRange(s: { line: number; start: number; end: number }): vscode.Range {
-  return new vscode.Range(s.line, s.start, s.line, s.end);
 }
