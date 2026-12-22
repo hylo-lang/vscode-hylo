@@ -155,6 +155,7 @@ function html(n: string): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${n}';">
 <style>
   body { font-family: var(--vscode-editor-font-family); font-size: 12px; color: var(--vscode-foreground); padding: 8px 12px; }
+  #hint { font-family: var(--vscode-font-family); color: var(--vscode-descriptionForeground); }
   .node rect { cursor: pointer; }
   .node .backdrop { fill: var(--vscode-editor-background); }
   .node:hover rect:not(.backdrop) { stroke-width: 2.5; }
@@ -164,6 +165,7 @@ function html(n: string): string {
 </style>
 </head>
 <body>
+<p id="hint">Double-click a register to show its use-def chain.</p>
 <svg id="graph"></svg>
 <script nonce="${n}">
 const vscode = acquireVsCodeApi();
@@ -183,6 +185,7 @@ function layerName(d) {
 
 function draw(g) {
   svg.innerHTML = '';
+  document.getElementById('hint').hidden = g.nodes.length > 0;
   const defs = el('defs', {}, svg);
   for (const c of new Set(g.edges.map((e) => e.color))) {
     // The edge ends at the arrowhead's base, so the stroke never shows past the tip.

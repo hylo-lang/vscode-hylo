@@ -102,6 +102,14 @@ export function laneSVG(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${parts.join('')}</svg>`;
 }
 
+/** Returns an SVG writing `text` on one line of a lane column described by `g`. */
+export function hintSVG(text: string, g: LaneGeometry): string {
+  const w = columnWidth(g);
+  const h = g.lineHeight;
+  // Images cannot use the colors of the theme; this gray is legible on light and dark ones.
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><text x="2" y="${h / 2}" dominant-baseline="central" font-family="sans-serif" font-size="10" fill="#808080">${text}</text></svg>`;
+}
+
 /** Returns a data URI holding `svg`. */
 export function svgURI(svg: string): vscode.Uri {
   // Base64 keeps `#`, quotes and `%` out of the URI, which the editor would otherwise mangle.

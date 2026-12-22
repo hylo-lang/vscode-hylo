@@ -5,6 +5,7 @@ import {
   LaneGeometry,
   LaneMark,
   columnWidth,
+  hintSVG,
   laneSVG,
   lineHeight,
   svgURI
@@ -26,6 +27,9 @@ const laneSpacing = 8;
 
 /** The smallest spacing between lanes, in pixels, used when a slice needs more than `laneSlots`. */
 const minLaneSpacing = 4;
+
+/** What the first lines of the lane column say when there is no slice. */
+const hint = ['Double-click a', 'register to show', 'its use-def chain'];
 
 /**
  * Shows slices in editors: the names of each slice underlined in the color of their distance from
@@ -54,7 +58,7 @@ export class SliceDecorations implements vscode.Disposable {
     ['lanes', vscode.window.createTextEditorDecorationType({})]
   ]);
 
-  /** Shows `picked` in `editor`, or only the empty lane column if `picked` is undefined. */
+  /** Shows `picked` in `editor`, or how to pick a slice if `picked` is undefined. */
   show(editor: vscode.TextEditor, picked: PickedSlice | undefined) {
     const slice = picked?.slice;
     const d = new Map<string, vscode.DecorationOptions[]>();
@@ -180,6 +184,7 @@ export class SliceDecorations implements vscode.Disposable {
       textDecoration: 'none; vertical-align: top'
     };
     const blank = svgURI(laneSVG([], g, ''));
+    const hints = slice ? [] : hint.map((s) => svgURI(hintSVG(s, g)));
     return Array.from({ length: editor.document.lineCount }, (_, l) => {
       const m = marks.get(l);
       const color = distanceColor(slice?.lineDistance.get(l) ?? 0);
@@ -189,7 +194,9 @@ export class SliceDecorations implements vscode.Disposable {
           // `textDecoration` is not meant for this: it aligns the image with the top of the line.
           before: {
             ...before,
-            contentIconPath: m ? svgURI(laneSVG(m, g, color)) : blank
+            contentIconPath: m
+              ? svgURI(laneSVG(m, g, color))
+              : (hints[l] ?? blank)
           }
         }
       };

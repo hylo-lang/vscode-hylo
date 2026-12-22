@@ -56,11 +56,18 @@ export class DefUseController implements vscode.Disposable {
       vscode.window.onDidChangeActiveTextEditor(() => this.updateContext()),
       vscode.workspace.onDidChangeTextDocument((e) => {
         // The event is also sent when only the dirty state changes, as on save.
-        if (
-          e.contentChanges.length > 0 &&
-          this.slices.has(e.document.uri.toString())
-        ) {
+        if (e.contentChanges.length === 0) {
+          return;
+        }
+        if (this.slices.has(e.document.uri.toString())) {
           this.show(e.document, undefined);
+        } else if (
+          e.contentChanges.some(
+            (c) => c.text.includes('\n') || !c.range.isSingleLine
+          )
+        ) {
+          // New lines need the lane column too.
+          this.redraw(e.document);
         }
       }),
       vscode.workspace.onDidCloseTextDocument((doc) => {
