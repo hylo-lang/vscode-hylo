@@ -49,7 +49,7 @@ async function explicitlyUpdateLanguageServer() {
     vscode.ProgressLocation.Notification,
     specifiedVersion
   );
-  globalClient?.restart();
+  void globalClient?.restart();
 
   if (!updateSucceeded) {
     return;
@@ -70,7 +70,7 @@ async function initializeLanguageServer(
   outputChannel.appendLine(`Initializing language server...`);
   outputChannel.appendLine(
     `Working directory: ${process.cwd()}, activeDebugSession: ${
-      debug.activeDebugSession
+      debug.activeDebugSession?.name
     }, __filename: ${__filename}`
   );
 
@@ -153,7 +153,7 @@ async function initializeLanguageServer(
   client.registerProposedFeatures();
   await client.setTrace(Trace.Off);
 
-  client.start().then(() => {
+  void client.start().then(() => {
     outputChannel.appendLine(`Language server started successfully.`);
   });
 

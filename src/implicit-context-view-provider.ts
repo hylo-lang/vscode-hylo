@@ -19,7 +19,7 @@ export class ImplicitContextViewProvider implements vscode.WebviewViewProvider {
     this.disposables.push(
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (e.textEditor.document.languageId === 'hylo') {
-          this.updateImplicitContextView(e.textEditor);
+          void this.updateImplicitContextView(e.textEditor);
         }
       })
     );
@@ -28,7 +28,7 @@ export class ImplicitContextViewProvider implements vscode.WebviewViewProvider {
     this.disposables.push(
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         if (editor && editor.document.languageId === 'hylo') {
-          this.updateImplicitContextView(editor);
+          void this.updateImplicitContextView(editor);
         }
       })
     );
@@ -39,7 +39,7 @@ export class ImplicitContextViewProvider implements vscode.WebviewViewProvider {
         if (e.document.languageId === 'hylo') {
           const activeEditor = vscode.window.activeTextEditor;
           if (activeEditor && activeEditor.document === e.document) {
-            this.updateImplicitContextView(activeEditor);
+            void this.updateImplicitContextView(activeEditor);
           }
         }
       })
@@ -103,7 +103,7 @@ export class ImplicitContextViewProvider implements vscode.WebviewViewProvider {
         type: 'implicitContextChanged',
         givens: givens
       });
-    } catch (error) {
+    } catch {
       await this.postMessage({
         type: 'implicitContextChanged',
         givens: []
