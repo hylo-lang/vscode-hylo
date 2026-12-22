@@ -437,6 +437,7 @@
     "webpack-cli": "^5.1.4"
   },
   "dependencies": {
+    "@hylo-lang/ir-core": "https://github.com/hylo-lang/ir-language-server/releases/download/v0.0.1/hylo-lang-ir-core-0.0.1.tgz",
     "@vscode-elements/elements": "^1.9.0",
     "@vscode/codicons": "^0.0.36",
     "@vscode/debugadapter": "^1.68.0",

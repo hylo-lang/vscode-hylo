@@ -167,7 +167,8 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   // IR inspection needs no language server, so it works even if the server fails to start.
-  context.subscriptions.push(new DefUseController());
+  const irInspection = new DefUseController();
+  context.subscriptions.push(irInspection);
 
   const astExplorerViewProvider = new ImplicitContextViewProvider(
     context.extensionUri
@@ -236,9 +237,10 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  // Export the output channel management function for use elsewhere
+  // Export the output channel management function for use elsewhere, and what tests inspect
   return {
-    getHyloOutputChannel
+    getHyloOutputChannel,
+    irInspection
   };
 }
 

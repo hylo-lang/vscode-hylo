@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Slice, definitionText } from './ir-model';
+import type { IRModule, Slice } from '@hylo-lang/ir-core';
 import { distanceColor } from './distance-colors';
 
 /** A node of the graph sent to the webview: a value, or an instruction defining nothing. */
@@ -43,7 +43,9 @@ export class DefUseGraphPanel implements vscode.Disposable {
     );
     this.panel.webview.html = html(nonce());
     this.panel.onDidDispose(onClose);
-    this.panel.webview.onDidReceiveMessage((m: { line: number; column: number }) => this.select(m.line, m.column));
+    this.panel.webview.onDidReceiveMessage(
+      (m: { line: number; column: number }) => this.select(m.line, m.column)
+    );
   }
 
   /** Brings the panel to the front without taking focus. */
@@ -51,35 +53,55 @@ export class DefUseGraphPanel implements vscode.Disposable {
     this.panel.reveal(vscode.ViewColumn.Beside, true);
   }
 
-  /** Draws `slice` of `document`. */
-  show(document: vscode.TextDocument, slice: Slice) {
+  /** Draws `slice`, a slice of `module`, the parsed form of `document`. */
+  show(document: vscode.TextDocument, module: IRModule, slice: Slice) {
     this.document = document;
     const nodes = new Map<string, GraphNode>();
     const edges: GraphEdge[] = [];
-    for (const m of slice.members()) {
+    for (const m of slice.members) {
       nodes.set(m.value.name, {
         id: m.value.name,
-        line: m.value.definition?.span.line ?? -1,
-        column: m.value.definition?.span.start ?? 0,
-        text: definitionText(m.value),
+        line: m.value.definition?.line ?? -1,
+        column: m.value.definition?.start ?? 0,
+        text: singleLine(module.definitionText(m.value)),
         distance: m.distance,
         color: distanceColor(m.distance)
       });
       for (const u of m.uses) {
         const result = u.instruction?.result;
-        const d = result === undefined ? m.distance + 1 : slice.distance.get(result);
+        const d =
+          result === undefined ? m.distance + 1 : slice.distance.get(result);
         if (d === undefined || u.instruction === undefined) {
           continue;
         }
         // An instruction defining nothing, such as a store, is a node of its own.
-        const to = result?.name ?? `L${u.span.line}`;
+        const to = result?.name ?? `I${u.instruction.index}`;
         if (result === undefined && !nodes.has(to)) {
-          nodes.set(to, { id: to, line: u.span.line, column: u.span.start, text: u.instruction.text, distance: d, color: distanceColor(d) });
+          nodes.set(to, {
+            id: to,
+            line: u.line,
+            column: u.start,
+            text: singleLine(u.instruction.text),
+            distance: d,
+            color: distanceColor(d)
+          });
         }
         edges.push({ from: m.value.name, to, color: distanceColor(d) });
       }
     }
-    this.panel.webview.postMessage({ criterion: slice.criterion.name, nodes: [...nodes.values()], edges });
+    this.panel.webview.postMessage({
+      criterion: slice.criterion.name,
+      nodes: [...nodes.values()],
+      edges
+    });
+  }
+
+  /** Erases the graph if it is of `document`, whose slice is not shown anymore. */
+  clear(document: vscode.TextDocument) {
+    if (this.document === document) {
+      this.document = undefined;
+      this.panel.webview.postMessage({ criterion: '', nodes: [], edges: [] });
+    }
   }
 
   /** Selects column `column` of line `line` in an editor showing the slice's document. */
@@ -88,12 +110,21 @@ export class DefUseGraphPanel implements vscode.Disposable {
     if (doc === undefined || line < 0) {
       return;
     }
-    const viewColumn = vscode.window.visibleTextEditors.find((e) => e.document === doc)?.viewColumn;
+    const viewColumn = vscode.window.visibleTextEditors.find(
+      (e) => e.document === doc
+    )?.viewColumn;
     const p = new vscode.Position(line, column);
-    vscode.window.showTextDocument(doc, { viewColumn: viewColumn ?? vscode.ViewColumn.One }).then((e) => {
-      e.selection = new vscode.Selection(p, p);
-      e.revealRange(new vscode.Range(p, p), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    });
+    vscode.window
+      .showTextDocument(doc, {
+        viewColumn: viewColumn ?? vscode.ViewColumn.One
+      })
+      .then((e) => {
+        e.selection = new vscode.Selection(p, p);
+        e.revealRange(
+          new vscode.Range(p, p),
+          vscode.TextEditorRevealType.InCenterIfOutsideViewport
+        );
+      });
   }
 
   dispose() {
@@ -101,10 +132,18 @@ export class DefUseGraphPanel implements vscode.Disposable {
   }
 }
 
+/** Returns `s`, which may span several lines, on a single line. */
+function singleLine(s: string): string {
+  return s.replace(/\s*\n\s*/g, ' ');
+}
+
 /** Returns a random nonce for the content security policy. */
 function nonce(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  return Array.from({ length: 32 }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join('');
+  const chars =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  return Array.from({ length: 32 }, () =>
+    chars.charAt(Math.floor(Math.random() * chars.length))
+  ).join('');
 }
 
 /** Returns the HTML of the webview, whose script carries nonce `n`. */

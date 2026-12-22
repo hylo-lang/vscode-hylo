@@ -40,11 +40,16 @@ export function columnWidth(g: LaneGeometry): number {
  * A definition is a dot on its lane. A use joins its lane to the code, and the lanes it crosses
  * are broken around it.
  */
-export function laneSVG(marks: readonly LaneMark[], g: LaneGeometry, arrowColor: string): string {
+export function laneSVG(
+  marks: readonly LaneMark[],
+  g: LaneGeometry,
+  arrowColor: string
+): string {
   const w = columnWidth(g);
   const h = g.lineHeight;
   const mid = h / 2;
-  const x = (index: number) => w - g.stubLength - index * g.laneSpacing - g.laneSpacing / 2;
+  const x = (index: number) =>
+    w - g.stubLength - index * g.laneSpacing - g.laneSpacing / 2;
   const radius = Math.min(4, g.laneSpacing / 2);
   const gap = 3;
   const tip = w - 1;
@@ -64,9 +69,15 @@ export function laneSVG(marks: readonly LaneMark[], g: LaneGeometry, arrowColor:
       if (m.up && m.down) {
         stroke(`M${lx} 0V${h}M${lx} ${mid}H${end}`, m);
       } else if (m.up) {
-        stroke(`M${lx} 0V${mid - radius}Q${lx} ${mid} ${lx + radius} ${mid}H${end}`, m);
+        stroke(
+          `M${lx} 0V${mid - radius}Q${lx} ${mid} ${lx + radius} ${mid}H${end}`,
+          m
+        );
       } else if (m.down) {
-        stroke(`M${end} ${mid}H${lx + radius}Q${lx} ${mid} ${lx} ${mid + radius}V${h}`, m);
+        stroke(
+          `M${end} ${mid}H${lx + radius}Q${lx} ${mid} ${lx} ${mid + radius}V${h}`,
+          m
+        );
       } else {
         stroke(`M${lx} ${mid}H${end}`, m);
       }
@@ -83,7 +94,9 @@ export function laneSVG(marks: readonly LaneMark[], g: LaneGeometry, arrowColor:
   }
   for (const m of marks) {
     if (m.event === 'definition') {
-      parts.push(`<circle cx="${x(m.index)}" cy="${mid}" r="3.1" fill="${m.color}"/>`);
+      parts.push(
+        `<circle cx="${x(m.index)}" cy="${mid}" r="3.1" fill="${m.color}"/>`
+      );
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${parts.join('')}</svg>`;
@@ -92,7 +105,9 @@ export function laneSVG(marks: readonly LaneMark[], g: LaneGeometry, arrowColor:
 /** Returns a data URI holding `svg`. */
 export function svgURI(svg: string): vscode.Uri {
   // Base64 keeps `#`, quotes and `%` out of the URI, which the editor would otherwise mangle.
-  return vscode.Uri.parse(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+  return vscode.Uri.parse(
+    `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+  );
 }
 
 /** Returns the height of a line of `editor`, in pixels, as the editor computes it. */
