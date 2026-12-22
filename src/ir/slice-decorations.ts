@@ -1,15 +1,14 @@
 import * as vscode from 'vscode';
-import { laneLayout, type Occurrence, type Slice } from '@hylo-lang/ir-core';
-import { criterionColor, distanceColor, withAlpha } from './distance-colors';
+import type { Occurrence, Slice } from '@hylo-lang/ir-core';
 import {
-  LaneGeometry,
-  LaneMark,
   columnWidth,
+  distanceColor,
   hintSVG,
+  laneGeometry,
   laneSVG,
-  lineHeight,
-  svgURI
-} from './lane-svg';
+  sliceView,
+  type SliceView
+} from '@hylo-lang/ir-core/view';
 
 /** A slice picked in a document. */
 export interface PickedSlice {
@@ -19,17 +18,14 @@ export interface PickedSlice {
   selection: Occurrence;
 }
 
-/** The number of lanes at full spacing; the lane column is always this wide. */
-const laneSlots = 10;
-
-/** The spacing between lanes when there is room, in pixels. */
-const laneSpacing = 8;
-
-/** The smallest spacing between lanes, in pixels, used when a slice needs more than `laneSlots`. */
-const minLaneSpacing = 4;
+/** The color of the slicing criterion. */
+const criterionColor = distanceColor(0);
 
 /** What the first lines of the lane column say when there is no slice. */
 const hint = ['Double-click a', 'register to show', 'its use-def chain'];
+
+/** The color of `hint`: images cannot use the theme's, and this is legible on light and dark ones. */
+const hintColor = '#808080';
 
 /**
  * Shows slices in editors: the names of each slice underlined in the color of their distance from
@@ -61,6 +57,7 @@ export class SliceDecorations implements vscode.Disposable {
   /** Shows `picked` in `editor`, or how to pick a slice if `picked` is undefined. */
   show(editor: vscode.TextEditor, picked: PickedSlice | undefined) {
     const slice = picked?.slice;
+    const view = slice && sliceView(slice);
     const d = new Map<string, vscode.DecorationOptions[]>();
     const add = (key: string, o: vscode.DecorationOptions) => {
       const a = d.get(key);
@@ -71,7 +68,7 @@ export class SliceDecorations implements vscode.Disposable {
       }
     };
 
-    if (picked !== undefined && slice !== undefined) {
+    if (picked && slice && view) {
       for (let l = 0; l < editor.document.lineCount; l++) {
         if (!slice.lineDistance.has(l)) {
           add('faded', {
@@ -79,22 +76,14 @@ export class SliceDecorations implements vscode.Disposable {
           });
         }
       }
-      for (const m of slice.members) {
-        if (m.distance !== 0) {
-          const key = this.nameType(distanceColor(m.distance));
-          for (const o of m.value.definition
-            ? [m.value.definition, ...m.uses]
-            : m.uses) {
-            add(key, { range: range(o) });
-          }
-        }
-      }
-      for (const o of slice.criterion.occurrences) {
-        add('criterion', { range: range(o) });
+      for (const [o, distance] of view.names) {
+        const key =
+          distance === 0 ? 'criterion' : this.nameType(distanceColor(distance));
+        add(key, { range: range(o) });
       }
       add('selection', { range: range(picked.selection) });
     }
-    d.set('lanes', this.lanes(editor, slice));
+    d.set('lanes', this.lanes(editor, slice, view));
 
     for (const [k, t] of this.types) {
       editor.setDecorations(t, d.get(k) ?? []);
@@ -131,63 +120,30 @@ export class SliceDecorations implements vscode.Disposable {
   }
 
   /**
-   * Returns the decorations drawing the lanes of `slice` in `editor`, one per line so that the
-   * column keeps its width with no slice.
+   * Returns the decorations drawing the lanes of `slice`, viewed as `view`, in `editor`, one per
+   * line so that the column keeps its width with no slice.
    *
    * Performance: O(n · k) where n is the number of lines and k the number of lanes.
    */
   private lanes(
     editor: vscode.TextEditor,
-    slice: Slice | undefined
+    slice: Slice | undefined,
+    view: SliceView | undefined
   ): vscode.DecorationOptions[] {
-    const width = laneSlots * laneSpacing;
-    const layout = slice
-      ? laneLayout(slice, Math.floor(width / minLaneSpacing))
-      : { lanes: [], count: 0 };
-    const fits = layout.count <= laneSlots;
-    const g: LaneGeometry = {
-      laneCount: fits ? laneSlots : layout.count,
-      laneSpacing: fits ? laneSpacing : width / layout.count,
-      stubLength: 14,
-      lineHeight: lineHeight(editor)
-    };
-
-    const marks = new Map<number, LaneMark[]>();
-    for (const { member, index, first, last } of layout.lanes) {
-      const events = new Map<number, LaneMark['event']>(
-        member.uses.map((u) => [u.line, 'use'])
-      );
-      if (member.value.definition) {
-        events.set(member.value.definition.line, 'definition');
-      }
-      for (let l = first; l <= last; l++) {
-        const m: LaneMark = {
-          index,
-          color: distanceColor(member.distance),
-          strokeWidth: member.distance === 0 ? 2.2 : 1.5,
-          up: l > first,
-          down: l < last,
-          event: events.get(l)
-        };
-        const row = marks.get(l);
-        if (row === undefined) {
-          marks.set(l, [m]);
-        } else {
-          row.push(m);
-        }
-      }
-    }
-
+    const height = lineHeight(editor);
+    const g = laneGeometry(view?.laneCount ?? 0, height);
     const before = {
-      width: `${columnWidth(g)}px`,
-      height: `${g.lineHeight}px`,
+      width: `${columnWidth}px`,
+      height: `${height}px`,
       textDecoration: 'none; vertical-align: top'
     };
-    const blank = svgURI(laneSVG([], g, ''));
-    const hints = slice ? [] : hint.map((s) => svgURI(hintSVG(s, g)));
+    const blank = svgURI(laneSVG([], 0, g, distanceColor));
+    const hints = slice
+      ? []
+      : hint.map((s) => svgURI(hintSVG(s, height, hintColor)));
     return Array.from({ length: editor.document.lineCount }, (_, l) => {
-      const m = marks.get(l);
-      const color = distanceColor(slice?.lineDistance.get(l) ?? 0);
+      const m = view?.marks.get(l);
+      const distance = slice?.lineDistance.get(l) ?? 0;
       return {
         range: new vscode.Range(l, 0, l, 0),
         renderOptions: {
@@ -195,7 +151,7 @@ export class SliceDecorations implements vscode.Disposable {
           before: {
             ...before,
             contentIconPath: m
-              ? svgURI(laneSVG(m, g, color))
+              ? svgURI(laneSVG(m, distance, g, distanceColor))
               : (hints[l] ?? blank)
           }
         }
@@ -211,4 +167,32 @@ export function range(o: {
   end: number;
 }): vscode.Range {
   return new vscode.Range(o.line, o.start, o.line, o.end);
+}
+
+/** Returns a data URI holding `svg`. */
+function svgURI(svg: string): vscode.Uri {
+  // Base64 keeps `#`, quotes and `%` out of the URI, which the editor would otherwise mangle.
+  return vscode.Uri.parse(
+    `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+  );
+}
+
+/** Returns the height of a line of `editor`, in pixels, as the editor computes it. */
+function lineHeight(editor: vscode.TextEditor): number {
+  const config = vscode.workspace.getConfiguration('editor', editor.document);
+  const fontSize = config.get<number>('fontSize', 14);
+  const setting = config.get<number>('lineHeight', 0);
+  if (setting === 0) {
+    return Math.round(fontSize * (process.platform === 'darwin' ? 1.5 : 1.35));
+  } else if (setting < 8) {
+    return Math.round(fontSize * setting);
+  } else {
+    return Math.round(setting);
+  }
+}
+
+/** Returns `hex`, a `#rrggbb` color, with opacity `alpha`. */
+function withAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }

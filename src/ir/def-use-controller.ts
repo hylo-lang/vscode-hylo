@@ -42,8 +42,8 @@ export class DefUseController implements vscode.Disposable {
   /** The resources to dispose with this instance. */
   private readonly subscriptions: vscode.Disposable[];
 
-  /** Creates an instance, which starts observing editors. */
-  constructor() {
+  /** Creates an instance for the extension in `extensionDirectory`, which starts observing editors. */
+  constructor(private readonly extensionDirectory: vscode.Uri) {
     const selector = [...dialects.keys()].map((language) => ({ language }));
     this.subscriptions = [
       this.decorations,
@@ -267,7 +267,7 @@ export class DefUseController implements vscode.Disposable {
   /** Opens the graph panel beside the active editor, or brings it to the front. */
   private showGraph() {
     if (this.graph === undefined) {
-      this.graph = new DefUseGraphPanel(() => {
+      this.graph = new DefUseGraphPanel(this.extensionDirectory, () => {
         this.graph = undefined;
       });
     } else {
