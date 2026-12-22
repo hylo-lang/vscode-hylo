@@ -8,6 +8,7 @@ let hyloOutputChannel: vscode.OutputChannel | undefined;
  * Check if the current platform is Windows
  */
 export const isWindows = (): boolean =>
+  // oxlint-disable-next-line no-constant-binary-expression -- Detection is turned off.
   false && Boolean(vscode.env.appRoot && vscode.env.appRoot[0] !== '/');
 
 /**

@@ -1,42 +1,59 @@
 {
   "name": "hylo",
   "displayName": "Hylo Language",
-  "description": "Hylo language support",
-  "icon": "icons/colored-dark.png",
   "version": "0.0.25",
-  "engines": {
-    "vscode": "^1.96.0"
-  },
+  "description": "Hylo language support",
   "categories": [
     "Programming Languages"
   ],
-  "extensionKind": [
-    "workspace"
-  ],
-  "scripts": {
-    "vscode:prepublish": "npm run package",
-    "compile": "webpack",
-    "watch": "webpack --watch",
-    "package": "webpack --mode production --devtool hidden-source-map",
-    "compile-tests": "tsc -p . --outDir out",
-    "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
-    "lint": "eslint src",
-    "test": "vscode-test",
-    "package:vsix": "vsce package"
-  },
   "keywords": [
     "hylo",
     "mvs",
     "syntax highlighting"
   ],
-  "publisher": "hylo-lang",
   "repository": {
     "type": "git",
     "url": "https://github.com/hylo-lang/vscode-hylo"
   },
-  "activationEvents": [],
+  "publisher": "hylo-lang",
   "main": "./out/extension.js",
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "rolldown -c rolldown.config.mts",
+    "watch": "rolldown -c rolldown.config.mts --watch",
+    "package": "rolldown -c rolldown.config.mts --minify",
+    "check": "oxfmt --check && oxlint",
+    "fix": "oxlint --fix && oxfmt",
+    "test": "npm run test:unit && npm run test:editor",
+    "test:unit": "vitest run",
+    "pretest:editor": "npm run compile",
+    "test:editor": "vscode-test",
+    "package:vsix": "vsce package"
+  },
+  "dependencies": {
+    "@hylo-lang/ir-core": "https://github.com/hylo-lang/ir-language-server/releases/download/v0.0.2/hylo-lang-ir-core-0.0.2.tgz",
+    "@vscode-elements/elements": "^1.9.0",
+    "@vscode/codicons": "^0.0.36",
+    "@vscode/debugadapter": "^1.68.0",
+    "@vscode/debugprotocol": "^1.68.0",
+    "node-fetch": "^3.3.2",
+    "tar": "^7.5.15",
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/decompress": "^4.2.7",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^25.7.0",
+    "@types/vscode": "^1.96.0",
+    "@vscode/test-cli": "^0.0.11",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.7.1",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "rolldown": "^1.5.1",
+    "vitest": "^5.1.2"
+  },
   "contributes": {
     "configurationDefaults": {
       "[hylo]": {
@@ -420,30 +437,12 @@
       }
     }
   },
-  "devDependencies": {
-    "@types/decompress": "^4.2.7",
-    "@types/mocha": "^10.0.10",
-    "@types/node": "^25.7.0",
-    "@types/vscode": "^1.96.0",
-    "@typescript-eslint/eslint-plugin": "^8.17.0",
-    "@typescript-eslint/parser": "^8.17.0",
-    "@vscode/test-cli": "^0.0.11",
-    "@vscode/test-electron": "^2.4.1",
-    "@vscode/vsce": "^3.7.1",
-    "eslint": "^9.16.0",
-    "ts-loader": "^9.5.1",
-    "typescript": "^5.7.2",
-    "webpack": "^5.95.0",
-    "webpack-cli": "^5.1.4"
-  },
-  "dependencies": {
-    "@hylo-lang/ir-core": "https://github.com/hylo-lang/ir-language-server/releases/download/v0.0.2/hylo-lang-ir-core-0.0.2.tgz",
-    "@vscode-elements/elements": "^1.9.0",
-    "@vscode/codicons": "^0.0.36",
-    "@vscode/debugadapter": "^1.68.0",
-    "@vscode/debugprotocol": "^1.68.0",
-    "node-fetch": "^3.3.2",
-    "tar": "^7.5.15",
-    "vscode-languageclient": "^9.0.1"
+  "activationEvents": [],
+  "extensionKind": [
+    "workspace"
+  ],
+  "icon": "icons/colored-dark.png",
+  "engines": {
+    "vscode": "^1.96.0"
   }
 }

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { Occurrence, Slice } from '@hylo-lang/ir-core';
+import { type Occurrence, type Slice } from '@hylo-lang/ir-core';
 import {
   columnWidth,
   distanceColor,

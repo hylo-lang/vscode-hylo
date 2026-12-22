@@ -4,10 +4,11 @@ node_modules/**
 src/**
 .gitignore
 .yarnrc
-webpack.config.js
+*.config.mts
+out/test/**
 vsc-extension-quickstart.md
 **/tsconfig.json
-**/eslint.config.mjs
+**/.ox*rc.json
 **/*.map
 **/*.ts
 **/.vscode-test.*

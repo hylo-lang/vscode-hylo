@@ -1,4 +1,4 @@
-import type { IRModule, Slice } from '@hylo-lang/ir-core';
+import { type IRModule, type Slice } from '@hylo-lang/ir-core';
 import { distanceColor } from '@hylo-lang/ir-core/view';
 
 /** A node of a graph: a value, or an instruction defining nothing. */

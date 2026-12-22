@@ -5,7 +5,7 @@ on:
     branches: ['*']
 
 jobs:
-  prettier:
+  check:
     name: Code format
     runs-on: ubuntu-latest
     steps:
@@ -15,17 +15,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
-
-      - name: Check code formatting with Prettier
-        run: npx prettier --check .
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run ESLint
-        run: npm run lint
+      - name: Check formatting, lints and types
+        run: npm run check
 
   build:
     name: Build and Test
@@ -37,7 +34,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install dependencies

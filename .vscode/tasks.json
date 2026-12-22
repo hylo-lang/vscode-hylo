@@ -6,28 +6,12 @@
     {
       "type": "npm",
       "script": "watch",
-      "problemMatcher": "$ts-webpack-watch",
+      "problemMatcher": [],
       "isBackground": true,
       "presentation": {
         "reveal": "never",
         "group": "watchers"
       }
-    },
-    {
-      "type": "npm",
-      "script": "watch-tests",
-      "problemMatcher": "$tsc-watch",
-      "isBackground": true,
-      "presentation": {
-        "reveal": "never",
-        "group": "watchers"
-      },
-      "group": "build"
-    },
-    {
-      "label": "tasks: watch-tests",
-      "dependsOn": ["npm: watch", "npm: watch-tests"],
-      "problemMatcher": []
     },
     {
       "type": "npm",
@@ -37,7 +21,7 @@
         "kind": "build",
         "isDefault": true
       },
-      "problemMatcher": ["$ts-webpack"]
+      "problemMatcher": []
     }
   ]
 }
