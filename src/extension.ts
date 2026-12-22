@@ -167,7 +167,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   // IR inspection needs no language server, so it works even if the server fails to start.
-  const irInspection = new DefUseController();
+  const irInspection = new DefUseController(context.extensionUri);
   context.subscriptions.push(irInspection);
 
   const astExplorerViewProvider = new ImplicitContextViewProvider(

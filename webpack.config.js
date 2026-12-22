@@ -64,11 +64,14 @@ const debugAdapterConfig = {
 const webviewConfig = {
   ...baseConfig,
   target: ['web', 'es2020'],
-  entry: './src/webview/main.ts',
+  entry: {
+    webview: './src/webview/main.ts',
+    'def-use-graph': './src/webview/def-use-graph.ts'
+  },
   experiments: { outputModule: true },
   output: {
     path: path.resolve(__dirname, 'out'),
-    filename: 'webview.js',
+    filename: '[name].js',
     libraryTarget: 'module',
     chunkFormat: 'module'
   }
