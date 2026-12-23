@@ -1,7 +1,7 @@
 {
   "name": "hylo",
   "displayName": "Hylo Language",
-  "version": "0.0.26",
+  "version": "0.0.27",
   "description": "Hylo language support",
   "categories": [
     "Programming Languages"
