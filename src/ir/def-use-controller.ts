@@ -5,7 +5,12 @@ import {
   type Dialect,
   type IRValue
 } from '@hylo-lang/ir-core';
-import { SliceDecorations, range, type PickedSlice } from './slice-decorations';
+import {
+  SliceDecorations,
+  range,
+  type PickedSlice,
+  type Shown
+} from './slice-decorations';
 import { DefUseGraphPanel } from './def-use-graph-panel';
 
 /** The dialect of each IR language, by language identifier. */
@@ -16,12 +21,14 @@ const dialects = new Map<string, Dialect>([
   ['llvm-ir-observed', 'llvm']
 ]);
 
-/** The context key that is `true` iff the active editor shows a slice. */
+/** The context key that is `true` iff the active editor shows a slice or its lane column. */
 const sliceShownKey = 'hylo.ir.defUseChainShown';
 
 /**
  * The def-use inspection of IR editors: the slice of a value picked by double-clicking it, which
  * stays while the cursor moves until Escape clears it, and the providers of navigation and renaming of IR values.
+ *
+ * The text only moves aside for the lanes when a slice is picked, and only moves back on Escape.
  */
 export class DefUseController implements vscode.Disposable {
   /** The parsed documents, by URI, with the version parsed. */
@@ -30,8 +37,8 @@ export class DefUseController implements vscode.Disposable {
     { version: number; module: IRModule }
   >();
 
-  /** The slice shown in each document, by URI. */
-  private readonly slices = new Map<string, PickedSlice>();
+  /** What is shown in each document showing something, by URI. */
+  private readonly shown = new Map<string, NonNullable<Shown>>();
 
   /** The decorations showing slices. */
   private readonly decorations = new SliceDecorations();
@@ -59,9 +66,11 @@ export class DefUseController implements vscode.Disposable {
         if (e.contentChanges.length === 0) {
           return;
         }
-        if (this.slices.has(e.document.uri.toString())) {
-          this.show(e.document, undefined);
+        const shown = this.shown.get(e.document.uri.toString());
+        if (typeof shown === 'object') {
+          this.show(e.document, 'blank');
         } else if (
+          shown === 'blank' &&
           e.contentChanges.some(
             (c) => c.text.includes('\n') || !c.range.isSingleLine
           )
@@ -227,17 +236,22 @@ export class DefUseController implements vscode.Disposable {
 
   /** Returns the slice shown in the document at `uri`, if any. */
   slice(uri: vscode.Uri): PickedSlice | undefined {
-    return this.slices.get(uri.toString());
+    const shown = this.shown.get(uri.toString());
+    return shown === 'blank' ? undefined : shown;
   }
 
-  /** Shows `picked` in the editors of `doc` and the graph panel, or clears both if undefined. */
-  private show(doc: vscode.TextDocument, picked: PickedSlice | undefined) {
-    if (picked === undefined) {
-      this.slices.delete(doc.uri.toString());
-      this.graph?.clear(doc);
+  /** Shows `shown` in the editors of `doc`, and its slice, if any, in the graph panel. */
+  private show(doc: vscode.TextDocument, shown: Shown) {
+    const key = doc.uri.toString();
+    if (shown === undefined) {
+      this.shown.delete(key);
     } else {
-      this.slices.set(doc.uri.toString(), picked);
-      this.draw(doc, picked);
+      this.shown.set(key, shown);
+    }
+    if (typeof shown === 'object') {
+      this.draw(doc, shown);
+    } else {
+      this.graph?.clear(doc);
     }
     this.redraw(doc);
     this.updateContext();
@@ -251,10 +265,10 @@ export class DefUseController implements vscode.Disposable {
     }
   }
 
-  /** Sets the context key telling whether the active editor shows a slice. */
+  /** Sets the context key telling whether the active editor shows a slice or its lane column. */
   private updateContext() {
     const doc = vscode.window.activeTextEditor?.document;
-    const shown = doc !== undefined && this.slices.has(doc.uri.toString());
+    const shown = doc !== undefined && this.shown.has(doc.uri.toString());
     vscode.commands.executeCommand('setContext', sliceShownKey, shown);
   }
 
@@ -265,7 +279,7 @@ export class DefUseController implements vscode.Disposable {
         dialects.has(e.document.languageId) &&
         (doc === undefined || e.document === doc)
       ) {
-        this.decorations.show(e, this.slices.get(e.document.uri.toString()));
+        this.decorations.show(e, this.shown.get(e.document.uri.toString()));
       }
     }
   }

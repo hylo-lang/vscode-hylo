@@ -3,7 +3,6 @@ import { type Occurrence, type Slice } from '@hylo-lang/ir-core';
 import {
   columnWidth,
   distanceColor,
-  hintSVG,
   laneGeometry,
   laneSVG,
   sliceView,
@@ -18,14 +17,20 @@ export interface PickedSlice {
   selection: Occurrence;
 }
 
+/**
+ * What an editor shows: a slice, only the lane column, as after an edit, which clears the slice but
+ * should not move the text, or, if undefined, neither.
+ */
+export type Shown = PickedSlice | 'blank' | undefined;
+
 /** The color of the slicing criterion. */
 const criterionColor = distanceColor(0);
 
-/** What the first lines of the lane column say when there is no slice. */
-const hint = ['Double-click a', 'register to show', 'its use-def chain'];
+/** The time that the lane column takes to slide in or out, in milliseconds. */
+const slideDuration = 300;
 
-/** The color of `hint`: images cannot use the theme's, and this is legible on light and dark ones. */
-const hintColor = '#808080';
+/** The time between two steps of a slide, in milliseconds. */
+const slideStep = 16;
 
 /**
  * Shows slices in editors: the names of each slice underlined in the color of their distance from
@@ -54,8 +59,16 @@ export class SliceDecorations implements vscode.Disposable {
     ['lanes', vscode.window.createTextEditorDecorationType({})]
   ]);
 
-  /** Shows `picked` in `editor`, or how to pick a slice if `picked` is undefined. */
-  show(editor: vscode.TextEditor, picked: PickedSlice | undefined) {
+  /** The timers of the next steps of the slides in progress. */
+  private readonly slides = new Map<vscode.TextEditor, NodeJS.Timeout>();
+
+  /** The width of the lane column of each editor drawn, in pixels. */
+  private readonly widths = new WeakMap<vscode.TextEditor, number>();
+
+  /** Shows `shown` in `editor`; the lane column slides from the width it has, if already drawn. */
+  show(editor: vscode.TextEditor, shown: Shown) {
+    clearTimeout(this.slides.get(editor));
+    const picked = shown === 'blank' ? undefined : shown;
     const slice = picked?.slice;
     const view = slice && sliceView(slice);
     const d = new Map<string, vscode.DecorationOptions[]>();
@@ -83,21 +96,65 @@ export class SliceDecorations implements vscode.Disposable {
       }
       add('selection', { range: range(picked.selection) });
     }
-    d.set('lanes', this.lanes(editor, slice, view));
 
     for (const [k, t] of this.types) {
-      editor.setDecorations(t, d.get(k) ?? []);
+      if (k !== 'lanes') {
+        editor.setDecorations(t, d.get(k) ?? []);
+      }
+    }
+    const end = shown ? columnWidth : 0;
+    const start = reducesMotion() ? end : (this.widths.get(editor) ?? end);
+    this.slide(editor, slice, view, start, end, Date.now());
+  }
+
+  /**
+   * Shows the step of a slide of the lane column from `start` to `end` pixels wide that started at
+   * time `time`, and then the next ones; the column has the lanes of `slice`, viewed as `view`.
+   *
+   * A CSS transition would leave the cursor, the selection and the underlines behind, as the editor
+   * only measures where they are when decorations change.
+   */
+  private slide(
+    editor: vscode.TextEditor,
+    slice: Slice | undefined,
+    view: SliceView | undefined,
+    start: number,
+    end: number,
+    time: number
+  ) {
+    const remaining = 1 - Math.min(1, (Date.now() - time) / slideDuration);
+    const width = Math.round(end + (start - end) * remaining ** 3);
+    this.widths.set(editor, width);
+    if (width === end) {
+      this.slides.delete(editor);
+      this.showLanes(editor, slice, view, width);
+    } else {
+      // Lines partly visible, above and below, are not in `visibleRanges`.
+      const last = editor.document.lineCount - 1;
+      const ranges = editor.visibleRanges.map(
+        ({ start: { line: a }, end: { line: b } }) =>
+          new vscode.Range(Math.max(0, a - 1), 0, Math.min(last, b + 1), 0)
+      );
+      this.showLanes(editor, slice, view, width, ranges);
+      const next = () => this.slide(editor, slice, view, start, end, time);
+      this.slides.set(editor, setTimeout(next, slideStep));
     }
   }
 
   /** Removes all decorations from `editor`. */
   clear(editor: vscode.TextEditor) {
+    clearTimeout(this.slides.get(editor));
+    this.slides.delete(editor);
+    this.widths.delete(editor);
     for (const t of this.types.values()) {
       editor.setDecorations(t, []);
     }
   }
 
   dispose() {
+    for (const t of this.slides.values()) {
+      clearTimeout(t);
+    }
     for (const t of this.types.values()) {
       t.dispose();
     }
@@ -120,44 +177,52 @@ export class SliceDecorations implements vscode.Disposable {
   }
 
   /**
-   * Returns the decorations drawing the lanes of `slice`, viewed as `view`, in `editor`, one per
-   * line so that the column keeps its width with no slice.
+   * Shows the lane column in `editor`, `width` pixels wide, with the lanes of `slice`, viewed as
+   * `view`, if any: one decoration per line, only those in `ranges` if given.
    *
    * Performance: O(n · k) where n is the number of lines and k the number of lanes.
    */
-  private lanes(
+  private showLanes(
     editor: vscode.TextEditor,
     slice: Slice | undefined,
-    view: SliceView | undefined
-  ): vscode.DecorationOptions[] {
+    view: SliceView | undefined,
+    width: number,
+    ranges: readonly vscode.Range[] = [
+      new vscode.Range(0, 0, editor.document.lineCount - 1, 0)
+    ]
+  ) {
     const height = lineHeight(editor);
     const g = laneGeometry(view?.laneCount ?? 0, height);
     const before = {
-      width: `${columnWidth}px`,
+      width: `${width}px`,
       height: `${height}px`,
-      textDecoration: 'none; vertical-align: top'
+      // `textDecoration` is not meant for this: it aligns the image with the top of the line, and
+      // cuts it to the width.
+      textDecoration: 'none; vertical-align: top; overflow: hidden'
     };
     const blank = svgURI(laneSVG([], 0, g, distanceColor));
-    const hints = slice
-      ? []
-      : hint.map((s) => svgURI(hintSVG(s, height, hintColor)));
-    return Array.from({ length: editor.document.lineCount }, (_, l) => {
-      const m = view?.marks.get(l);
-      const distance = slice?.lineDistance.get(l) ?? 0;
-      return {
-        range: new vscode.Range(l, 0, l, 0),
-        renderOptions: {
-          // `textDecoration` is not meant for this: it aligns the image with the top of the line.
-          before: {
-            ...before,
-            contentIconPath: m
-              ? svgURI(laneSVG(m, distance, g, distanceColor))
-              : (hints[l] ?? blank)
-          }
-        }
-      };
-    });
+    const lanes: vscode.DecorationOptions[] = [];
+    for (const r of width > 0 ? ranges : []) {
+      for (let l = r.start.line; l <= r.end.line; l++) {
+        const m = view?.marks.get(l);
+        const distance = slice?.lineDistance.get(l) ?? 0;
+        const contentIconPath = m
+          ? svgURI(laneSVG(m, distance, g, distanceColor))
+          : blank;
+        lanes.push({
+          range: new vscode.Range(l, 0, l, 0),
+          renderOptions: { before: { ...before, contentIconPath } }
+        });
+      }
+    }
+    editor.setDecorations(this.types.get('lanes')!, lanes);
   }
+}
+
+/** Returns `true` iff the user asked the editor not to animate its interface. */
+function reducesMotion(): boolean {
+  const config = vscode.workspace.getConfiguration('workbench');
+  return config.get('reduceMotion') === 'on';
 }
 
 /** Returns the editor range of `o`. */
