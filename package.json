@@ -32,19 +32,15 @@
   },
   "dependencies": {
     "@hylo-lang/ir-core": "https://github.com/hylo-lang/ir-language-server/releases/download/v0.0.2/hylo-lang-ir-core-0.0.2.tgz",
-    "@vscode-elements/elements": "^1.9.0",
-    "@vscode/codicons": "^0.0.36",
     "@vscode/debugadapter": "^1.68.0",
     "@vscode/debugprotocol": "^1.68.0",
-    "node-fetch": "^3.3.2",
     "tar": "^7.5.15",
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
-    "@types/decompress": "^4.2.7",
     "@types/mocha": "^10.0.10",
     "@types/node": "^25.7.0",
-    "@types/vscode": "^1.96.0",
+    "@types/vscode": "~1.101.0",
     "@vscode/test-cli": "^0.0.11",
     "@vscode/test-electron": "^2.4.1",
     "@vscode/vsce": "^3.7.1",
@@ -158,9 +154,6 @@
         }
       }
     ],
-    "capabilities": {
-      "documentSymbolProvider": "true"
-    },
     "grammars": [
       {
         "language": "hylo",
@@ -310,8 +303,6 @@
       {
         "type": "hylo",
         "label": "Hylo Run",
-        "program": "./out/hyloDebug.js",
-        "runtime": "node",
         "languages": [
           "hylo"
         ],
@@ -417,7 +408,7 @@
         "hylo.commandTemplate": {
           "type": "string",
           "default": "swift run hc ${ARGS}",
-          "description": "Template for the Hylo compiler command. Use the ${ARGS} for arguments we want to pass to hc."
+          "description": "Shell command compiling Hylo files, in which ${ARGS} stands for the arguments of hc."
         },
         "hylo.tempOutputDir": {
           "type": "string",
@@ -427,7 +418,7 @@
         "hylo.languageServer.version": {
           "type": "string",
           "default": "latest",
-          "description": "Version of the Hylo language server to use. Set to 'latest' to automatically download the latest version, or specify a version tag (e.g., 'v1.0.0'). This can be also set to `bundled` to use the version bundled with the extension."
+          "description": "Version of the Hylo language server to use: 'latest', the tag of a release such as 'v0.0.19', or 'bundled' for the server that development builds of the extension come with."
         },
         "hylo.languageServer.autoUpdate": {
           "type": "boolean",
@@ -443,6 +434,6 @@
   ],
   "icon": "icons/colored-dark.png",
   "engines": {
-    "vscode": "^1.96.0"
+    "vscode": "^1.101.0"
   }
 }

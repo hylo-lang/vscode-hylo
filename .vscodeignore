@@ -1,4 +1,9 @@
 .vscode/**
+.idea/**
+.github/**
+.editorconfig
+CONTRIBUTING.md
+assets/**
 .vscode-test/**
 node_modules/**
 src/**
@@ -6,7 +11,6 @@ src/**
 .yarnrc
 *.config.mts
 out/test/**
-vsc-extension-quickstart.md
 **/tsconfig.json
 **/.ox*rc.json
 **/*.map

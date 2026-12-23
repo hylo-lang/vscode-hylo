@@ -8,7 +8,7 @@ import {
   writeFileSync
 } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import * as vscode from 'vscode';
 
 /** A program creating the file `ran` next to itself. */
@@ -43,50 +43,99 @@ function writeCompiler(directory: string): string {
   return compiler;
 }
 
-suite('Running programs', () => {
+suite('Running programs', function () {
+  this.timeout(20_000);
+  const config = () => vscode.workspace.getConfiguration('hylo');
   let directory: string;
   let compilerPath: string;
-  let source: string;
 
-  suiteSetup(async function () {
-    // Activating the extension downloads the language server of Hylo.
-    this.timeout(90_000);
-    await vscode.extensions.getExtension('hylo-lang.hylo')!.activate();
-  });
+  /** The names of the settings changed by the test. */
+  const changed: string[] = [];
 
-  setup(() => {
-    directory = mkdtempSync(join(realpathSync.native(tmpdir()), 'hylo-run-'));
+  /** Changes setting `name` until the end of the test. */
+  async function set(name: string, value: unknown) {
+    await config().update(name, value, vscode.ConfigurationTarget.Global);
+    changed.push(name);
+  }
+
+  /** Writes a Hylo file named `name` and returns its location. */
+  function write(name: string): vscode.Uri {
+    const file = join(directory, name);
+    writeFileSync(file, 'public fun main() {}\n');
+    return vscode.Uri.file(file);
+  }
+
+  setup(async () => {
+    // Spaces and characters that shells treat specially must not matter.
+    directory = mkdtempSync(join(realpathSync.native(tmpdir()), "hylo r&n's-"));
     compilerPath = writeCompiler(directory);
-    source = join(directory, 'Hello.hylo');
-    writeFileSync(source, 'public fun main() {}\n');
+    await set('compilerPath', compilerPath);
   });
 
   teardown(async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    rmSync(directory, { recursive: true });
+    for (const name of changed.splice(0)) {
+      const target = vscode.ConfigurationTarget.Global;
+      await config().update(name, undefined, target);
+    }
+    rmSync(directory, { recursive: true, maxRetries: 5 });
   });
 
-  /** Checks that the program compiled from `source` ran. */
-  function assertRan() {
-    assert.ok(existsSync(join(directory, '.hylo_temp', 'ran')));
+  /** Checks that the program named `name` was compiled to `folder` and ran. */
+  function assertRan(name: string, folder = '.hylo_temp') {
+    const suffix = process.platform === 'win32' ? '.exe' : '';
+    assert.ok(existsSync(join(directory, folder, name + suffix)));
+    assert.ok(existsSync(join(directory, folder, 'ran')));
   }
 
-  test('the current file is compiled and run', async function () {
-    this.timeout(20_000);
-    const config = vscode.workspace.getConfiguration('hylo');
-    const target = vscode.ConfigurationTarget.Global;
-    await config.update('compilerPath', compilerPath, target);
-    try {
-      await vscode.window.showTextDocument(vscode.Uri.file(source));
-      await vscode.commands.executeCommand('hylo.runCurrentFile');
-    } finally {
-      await config.update('compilerPath', undefined, target);
-    }
-    assertRan();
+  test('the active file is saved, compiled and run', async () => {
+    const editor = await vscode.window.showTextDocument(write('Hello.hylo'));
+    await editor.edit((e) => e.insert(new vscode.Position(0, 0), '// a\n'));
+    await vscode.commands.executeCommand('hylo.runCurrentFile');
+    assertRan('Hello');
+    assert.ok(!editor.document.isDirty);
   });
 
-  test('a launch configuration compiles and runs its file', async function () {
-    this.timeout(20_000);
+  test('a file picked in a menu runs instead of the active one', async () => {
+    await vscode.window.showTextDocument(write('Active.hylo'));
+    await vscode.commands.executeCommand(
+      'hylo.runCurrentFile',
+      write('Picked.hylo')
+    );
+    assertRan('Picked');
+  });
+
+  test('a folder is compiled and run', async () => {
+    write('A.hylo');
+    await vscode.commands.executeCommand(
+      'hylo.compileAndRunFolder',
+      vscode.Uri.file(directory)
+    );
+    assertRan(basename(directory));
+  });
+
+  test('a command template is used', async () => {
+    await set('compilerPath', 'missing');
+    await set('useCommandTemplate', true);
+    await set('commandTemplate', `"${compilerPath}" \${ARGS}`);
+    await vscode.commands.executeCommand(
+      'hylo.runCurrentFile',
+      write('Hello.hylo')
+    );
+    assertRan('Hello');
+  });
+
+  test('a relative output directory is one of the program', async () => {
+    await set('tempOutputDir', 'build');
+    await vscode.commands.executeCommand(
+      'hylo.runCurrentFile',
+      write('Hello.hylo')
+    );
+    assertRan('Hello', 'build');
+  });
+
+  test('a launch configuration compiles and runs its file', async () => {
+    await set('compilerPath', 'missing');
     const terminated = new Promise<void>((resolve) => {
       const listener = vscode.debug.onDidTerminateDebugSession(() => {
         listener.dispose();
@@ -97,10 +146,10 @@ suite('Running programs', () => {
       type: 'hylo',
       request: 'launch',
       name: 'Run',
-      program: source,
+      program: write('Hello.hylo').fsPath,
       compilerPath
     });
     await terminated;
-    assertRan();
+    assertRan('Hello');
   });
 });

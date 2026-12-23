@@ -24,10 +24,7 @@ const webview = (name: string, input: string): RolldownOptions => ({
 export default defineConfig([
   {
     ...host,
-    input: {
-      extension: 'src/extension.ts',
-      hyloDebug: 'src/debug/hyloDebug.ts'
-    },
+    input: 'src/extension.ts',
     output: { ...output, format: 'cjs', chunkFileNames: '[name].js' }
   },
   {
@@ -36,6 +33,6 @@ export default defineConfig([
     input: globSync('src/test/*.test.ts'),
     output: { ...output, dir: 'out/test', format: 'cjs' }
   },
-  webview('webview', 'src/webview/main.ts'),
+  webview('webview', 'src/webview/implicit-context-view.ts'),
   webview('def-use-graph', 'src/webview/def-use-graph.ts')
 ]);
