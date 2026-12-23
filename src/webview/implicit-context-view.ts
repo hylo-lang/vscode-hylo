@@ -1,10 +1,8 @@
 // This script will be run within the webview itself
 
-import { MessageFromFrontend, MessageToFrontend } from './messages';
-import { vscode } from './vscode';
-
-export function postMessage(message: MessageFromFrontend) {
-  vscode.postMessage(message);
+/** Sent by the extension when the givens to show change. */
+export interface ImplicitContextChanged {
+  givens: string[];
 }
 
 class SymbolInfoView {
@@ -32,18 +30,11 @@ class SymbolInfoView {
     this.root.appendChild(this.contentContainer);
 
     // Listen for messages from the extension
-    window.addEventListener('message', (event) => {
-      const message = event.data as MessageToFrontend;
-      this.handleMessage(message);
-    });
-  }
-
-  private handleMessage(message: MessageToFrontend) {
-    switch (message.type) {
-      case 'implicitContextChanged':
-        this.updateContent(message.givens);
-        break;
-    }
+    window.addEventListener(
+      'message',
+      (event: MessageEvent<ImplicitContextChanged>) =>
+        this.updateContent(event.data.givens)
+    );
   }
 
   private updateContent(givens: string[]) {
@@ -77,9 +68,8 @@ class SymbolInfoView {
       const code = document.createElement('code');
       code.className = 'language-hylo';
 
-      let lines = given.split('\n');
-      code.textContent =
-        lines.length > 0 ? lines[0] + (lines.length > 1 ? '...' : '') : '';
+      const [first, ...rest] = given.split('\n');
+      code.textContent = first + (rest.length > 0 ? '...' : '');
 
       codeBlock.appendChild(code);
       this.contentContainer.appendChild(codeBlock);

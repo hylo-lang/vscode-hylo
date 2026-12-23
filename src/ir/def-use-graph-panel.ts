@@ -1,6 +1,6 @@
+import { randomUUID } from 'crypto';
 import * as vscode from 'vscode';
 import type { IRModule, Slice } from '@hylo-lang/ir-core';
-import { getNonce } from '../implicit-context-view-provider';
 import {
   defUseGraph,
   type DefUseGraph,
@@ -45,7 +45,7 @@ export class DefUseGraphPanel implements vscode.Disposable {
     );
     this.panel.webview.html = html(
       this.panel.webview.asWebviewUri(script),
-      getNonce()
+      randomUUID()
     );
   }
 

@@ -25,11 +25,15 @@ jobs:
         run: npm run check
 
   build:
-    name: Build and Test (${{ matrix.os }})
+    name: Build and Test (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        vscode: [stable]
+        include:
+          # The oldest version that `engines` in `package.json` allows.
+          - { os: ubuntu-latest, vscode: 1.101.0 }
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout code
@@ -50,3 +54,5 @@ jobs:
       - name: Run tests
         # Editors need a display, which `xvfb-run` provides on Linux.
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm test
+        env:
+          VSCODE_VERSION: ${{ matrix.vscode }}
