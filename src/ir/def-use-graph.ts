@@ -61,20 +61,19 @@ export function defUseGraph(module: IRModule, slice: Slice): DefUseGraph {
       color: distanceColor(m.distance)
     });
     for (const u of m.uses) {
-      const result = u.instruction?.result;
+      // Uses are in instructions, and those of a member are by other members.
+      const instruction = u.instruction!;
+      const result = instruction.result;
       const d =
-        result === undefined ? m.distance + 1 : slice.distance.get(result);
-      if (d === undefined || u.instruction === undefined) {
-        continue;
-      }
+        result === undefined ? m.distance + 1 : slice.distance.get(result)!;
       // An instruction defining nothing, such as a store, is a node of its own.
-      const to = result?.name ?? `I${u.instruction.index}`;
+      const to = result?.name ?? `I${instruction.index}`;
       if (result === undefined && !nodes.has(to)) {
         nodes.set(to, {
           id: to,
           line: u.line,
           column: u.start,
-          text: singleLine(u.instruction.text),
+          text: singleLine(instruction.text),
           distance: d,
           color: distanceColor(d)
         });

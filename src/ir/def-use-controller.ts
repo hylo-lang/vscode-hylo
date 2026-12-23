@@ -70,10 +70,16 @@ export class DefUseController implements vscode.Disposable {
           this.redraw(e.document);
         }
       }),
+      // Changing the language of a document closes and reopens it, in the same editors.
+      vscode.workspace.onDidOpenTextDocument((doc) => this.redraw(doc)),
       vscode.workspace.onDidCloseTextDocument((doc) => {
+        this.show(doc, undefined);
         this.modules.delete(doc.uri.toString());
-        this.slices.delete(doc.uri.toString());
-        this.graph?.clear(doc);
+        for (const e of vscode.window.visibleTextEditors) {
+          if (e.document === doc) {
+            this.decorations.clear(e);
+          }
+        }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('editor')) {

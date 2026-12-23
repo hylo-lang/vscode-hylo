@@ -24,9 +24,7 @@ suite('IR inspection', () => {
   let directory: string;
   let controller: DefUseController;
 
-  suiteSetup(async function () {
-    // Activating the extension downloads the language server of Hylo.
-    this.timeout(90_000);
+  suiteSetup(async () => {
     directory = mkdtempSync(join(tmpdir(), 'hylo-ir-'));
     const extension = vscode.extensions.getExtension('hylo-lang.hylo')!;
     controller = (await extension.activate()).irInspection;
@@ -127,6 +125,13 @@ suite('IR inspection', () => {
       '%r0'
     );
     await editor.edit((e) => e.insert(new vscode.Position(5, 0), '\n'));
+    assert.strictEqual(controller.slice(document.uri), undefined);
+  });
+
+  test('a slice does not outlive the language of its document', async () => {
+    const { document } = await open('language.raw-ir.expected', hylo);
+    await pick(vscode.window.activeTextEditor!, 2, 3);
+    await vscode.languages.setTextDocumentLanguage(document, 'plaintext');
     assert.strictEqual(controller.slice(document.uri), undefined);
   });
 

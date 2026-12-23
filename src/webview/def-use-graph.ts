@@ -173,18 +173,14 @@ function draw(g: DefUseGraph) {
 
   const edges = add(svg, 'g');
   for (const e of g.edges) {
-    const from = placed.get(e.from);
-    const to = placed.get(e.to);
-    if (from !== undefined && to !== undefined) {
-      add(edges, 'path', {
-        d: edgePath(from, to),
-        fill: 'none',
-        stroke: e.color,
-        'stroke-width': [e.from, e.to].includes(g.criterion) ? 2 : 1.4,
-        'stroke-linecap': 'round',
-        'marker-end': `url(#${markerID(e.color)})`
-      });
-    }
+    add(edges, 'path', {
+      d: edgePath(placed.get(e.from)!, placed.get(e.to)!),
+      fill: 'none',
+      stroke: e.color,
+      'stroke-width': [e.from, e.to].includes(g.criterion) ? 2 : 1.4,
+      'stroke-linecap': 'round',
+      'marker-end': `url(#${markerID(e.color)})`
+    });
   }
   for (const p of placed.values()) {
     drawNode(p, p.node.id === g.criterion);
